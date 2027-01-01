@@ -6,7 +6,7 @@ name: Build ZWRT (ZXHN HX5-FM1Pro)
 #   3. Actions -> Build ZWRT (ZXHN HX5-FM1Pro) -> Run workflow
 # 说明：
 #   - 本仓库不含任何 ZWRT 源码，每次构建都实时拉取 fxfall/ZWRT
-#   - 只编中兴 ZXHN HX5-FM1Pro（Target Profile: zte_hx5_fm1pro，ZX279132 四核）
+#   - 只编中兴 ZXHN HX5-FM1Pro（Target Profile: zte_hx5_fm1pro，ZX279132 四核，subtarget zx279132）
 #   - 产物：squashfs-sysupgrade.bin + initramfs.itb，并附带 .config 与 SHA256SUMS.txt
 
 on:
@@ -38,6 +38,7 @@ jobs:
     timeout-minutes: 350
     env:
       DEVICE: zte_hx5_fm1pro
+      SUBTARGET: zx279132
       BUILD_DIR: /mnt/zwrt
       UPSTREAM_REPO: fxfall/ZWRT
       UPSTREAM_REF: ${{ inputs.upstream_ref || 'master' }}
@@ -116,16 +117,16 @@ jobs:
           # 需要额外插件时，在下面 EOF 之前追加 CONFIG_PACKAGE_<包名>=y 即可
           cat > .config <<EOF
           CONFIG_TARGET_zte=y
-          CONFIG_TARGET_zte_zx279133=y
-          CONFIG_TARGET_zte_zx279133_DEVICE_${DEVICE}=y
+          CONFIG_TARGET_zte_${SUBTARGET}=y
+          CONFIG_TARGET_zte_${SUBTARGET}_DEVICE_${DEVICE}=y
           CONFIG_LUCI_LANG_zh_Hans=y
           CONFIG_DEVEL=y
           CONFIG_CCACHE=y
           EOF
           make defconfig
-          grep -q "^CONFIG_TARGET_zte_zx279133_DEVICE_${DEVICE}=y" .config \
-            || { echo "::error::机型 ${DEVICE} 未生效：上游分支缺少该 Profile，或 Profile 名已变更"; exit 1; }
-          echo "[OK] 机型 ${DEVICE} 已生效，默认启用软件包 $(grep -c '^CONFIG_PACKAGE_.*=y' .config) 个"
+          grep -q "^CONFIG_TARGET_zte_${SUBTARGET}_DEVICE_${DEVICE}=y" .config \
+            || { echo "::error::机型 ${DEVICE} 未生效：上游分支缺少该 Profile，或 Profile 名/subtarget 已变更"; grep -E 'TARGET_zte.*DEVICE.*hx5|^CONFIG_TARGET_zte_zx' .config | head -n 20; exit 1; }
+          echo "[OK] 机型 ${DEVICE}（subtarget ${SUBTARGET}）已生效，默认启用软件包 $(grep -c '^CONFIG_PACKAGE_.*=y' .config) 个"
 
       - name: 下载源码包
         run: |
@@ -146,10 +147,10 @@ jobs:
         run: |
           set -euo pipefail
           cd "$BUILD_DIR/repo"
-          echo "=== bin/targets/zte/zx279133 ==="
-          ls -lh bin/targets/zte/zx279133/
+          echo "=== bin/targets/zte/${SUBTARGET} ==="
+          ls -lh "bin/targets/zte/${SUBTARGET}/"
           mkdir -p "$GITHUB_WORKSPACE/out"
-          cp -v bin/targets/zte/zx279133/*hx5_fm1pro* "$GITHUB_WORKSPACE/out/"
+          cp -v bin/targets/zte/${SUBTARGET}/*hx5_fm1pro* "$GITHUB_WORKSPACE/out/"
           cp -v .config "$GITHUB_WORKSPACE/out/config-zte_hx5_fm1pro.txt"
           (cd "$GITHUB_WORKSPACE/out" && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
 
